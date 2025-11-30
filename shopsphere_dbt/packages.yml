@@ -1,0 +1,19 @@
+# dbt Packages Configuration
+# Run 'dbt deps' to install these packages
+
+packages:
+  # dbt Utils - Macros for common tasks
+  - package: dbt-labs/dbt_utils
+    version: 1.1.1
+
+  # Codegen - Generate boilerplate dbt code
+  - package: dbt-labs/codegen
+    version: 0.12.1
+
+  # Audit Helper - Compare data between environments
+  - package: dbt-labs/audit_helper
+    version: 0.9.0
+
+  # dbt Expectations - Advanced data quality tests
+  - package: calogica/dbt_expectations
+    version: 0.10.1

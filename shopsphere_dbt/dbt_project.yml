@@ -1,0 +1,121 @@
+name: 'shopsphere_dbt'
+version: '1.0.0'
+config-version: 2
+
+# This setting configures which "profile" dbt uses for this project.
+profile: 'shopsphere'
+
+# These configurations specify where dbt should look for different types of files.
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+target-path: "target"
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+# Configuring models
+# Full documentation: https://docs.getdbt.com/docs/configuring-models
+
+models:
+  shopsphere_dbt:
+    # Staging models - 1:1 with source tables
+    staging:
+      +materialized: view
+      +schema: staging
+      +tags: ['staging']
+      postgres:
+        +database: postgres_source
+        +schema: staging
+
+    # Intermediate models - business logic transformations
+    intermediate:
+      +materialized: view
+      +schema: intermediate
+      +tags: ['intermediate']
+
+    # Marts - final dimensional models
+    marts:
+      +materialized: table
+      +schema: marts
+      +tags: ['marts']
+
+      # Core business areas
+      core:
+        +materialized: table
+        +schema: core
+        +tags: ['core', 'marts']
+
+      sales:
+        +materialized: table
+        +schema: sales
+        +tags: ['sales', 'marts']
+        # Partition by date for BigQuery optimization
+        +partition_by:
+          field: order_date
+          data_type: timestamp
+          granularity: day
+        +cluster_by: ['customer_key', 'product_key']
+
+      inventory:
+        +materialized: table
+        +schema: inventory
+        +tags: ['inventory', 'marts']
+        +partition_by:
+          field: transaction_date
+          data_type: timestamp
+          granularity: day
+        +cluster_by: ['product_key', 'transaction_type']
+
+# Snapshot configurations
+snapshots:
+  shopsphere_dbt:
+    +target_schema: snapshots
+    +unique_key: id
+    +strategy: timestamp
+    +updated_at: updated_at
+
+# Seeds configuration
+seeds:
+  shopsphere_dbt:
+    +schema: seeds
+    +tags: ['seeds']
+
+# Variables
+vars:
+  # Date range for date dimension generation
+  date_dimension_start: '2020-01-01'
+  date_dimension_end: '2030-12-31'
+
+  # Business logic variables
+  high_value_customer_threshold: 1000
+  premium_segment_min_points: 2000
+
+  # SCD Type 2 end date (far future date for current records)
+  scd_end_date: '9999-12-31'
+
+# Documentation
+docs-paths: ["docs"]
+
+# Test configurations
+tests:
+  shopsphere_dbt:
+    +severity: warn  # Options: warn, error
+    +store_failures: true
+    +schema: test_results
+
+# On-run-start and on-run-end hooks
+on-run-start:
+  - "{{ log('Starting dbt run for ShopSphere project', info=True) }}"
+
+on-run-end:
+  - "{{ log('Completed dbt run for ShopSphere project', info=True) }}"
+
+# Dispatch configuration for cross-database compatibility
+dispatch:
+  - macro_namespace: dbt
+    search_order: ['shopsphere_dbt', 'dbt']

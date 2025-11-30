@@ -1,0 +1,202 @@
+version: 2
+
+models:
+  - name: dim_customer
+    description: |
+      Customer dimension with SCD Type 2 implementation.
+      Tracks historical changes in customer segment, loyalty points, and active status.
+
+      **SCD Type**: Type 2
+      **Tracked Attributes**: customer_segment, loyalty_points, is_active
+      **Update Frequency**: Daily
+
+    columns:
+      - name: customer_key
+        description: Surrogate key for customer dimension
+        tests:
+          - unique
+          - not_null
+
+      - name: customer_id
+        description: Natural key from source system
+        tests:
+          - not_null
+
+      - name: email
+        description: Customer email address
+        tests:
+          - not_null
+
+      - name: customer_segment
+        description: Customer tier (premium, standard, new)
+        tests:
+          - accepted_values:
+              values: ['premium', 'standard', 'new']
+
+      - name: is_current
+        description: Flag indicating current version of customer record
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+
+      - name: effective_date
+        description: Date when this record becomes valid
+        tests:
+          - not_null
+
+      - name: end_date
+        description: Date when this record expires
+        tests:
+          - not_null
+
+  - name: dim_product
+    description: |
+      Product dimension with SCD Type 2 implementation.
+      Tracks historical changes in pricing and product status.
+
+      **SCD Type**: Type 2
+      **Tracked Attributes**: unit_price, cost_price, is_active
+      **Update Frequency**: Daily
+
+    columns:
+      - name: product_key
+        description: Surrogate key for product dimension
+        tests:
+          - unique
+          - not_null
+
+      - name: product_id
+        description: Natural key from source system
+        tests:
+          - not_null
+
+      - name: sku
+        description: Stock keeping unit (unique identifier)
+        tests:
+          - not_null
+
+      - name: product_name
+        description: Product display name
+        tests:
+          - not_null
+
+      - name: category_hierarchy
+        description: Full category path (parent > child)
+
+      - name: unit_price
+        description: Current selling price
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: ">= 0"
+
+      - name: cost_price
+        description: Cost of goods sold
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: ">= 0"
+
+      - name: is_current
+        description: Flag indicating current version of product record
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+
+  - name: dim_date
+    description: |
+      Date dimension with calendar attributes.
+      Pre-generated for range 2020-01-01 to 2030-12-31.
+
+      **Grain**: One row per day
+      **Range**: 10 years
+
+    columns:
+      - name: date_key
+        description: Surrogate key in YYYYMMDD format
+        tests:
+          - unique
+          - not_null
+
+      - name: date_actual
+        description: Actual date value
+        tests:
+          - unique
+          - not_null
+
+      - name: day_of_week
+        description: Day of week (1=Sunday, 7=Saturday)
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "between 1 and 7"
+
+      - name: month
+        description: Month number (1-12)
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "between 1 and 12"
+
+      - name: quarter
+        description: Quarter number (1-4)
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "between 1 and 4"
+
+      - name: year
+        description: Year (YYYY)
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "between 2020 and 2030"
+
+      - name: is_weekend
+        description: True if Saturday or Sunday
+        tests:
+          - accepted_values:
+              values: [true, false]
+
+      - name: is_holiday
+        description: True if recognized holiday
+        tests:
+          - accepted_values:
+              values: [true, false]
+
+  - name: dim_location
+    description: |
+      Location dimension based on shipping addresses.
+      Includes geographic hierarchy and regional classification.
+
+      **Grain**: One row per unique address
+
+    columns:
+      - name: location_key
+        description: Surrogate key for location dimension
+        tests:
+          - unique
+          - not_null
+
+      - name: address_id
+        description: Natural key from source system
+        tests:
+          - not_null
+
+      - name: city
+        description: City name
+        tests:
+          - not_null
+
+      - name: state
+        description: State or province
+        tests:
+          - not_null
+
+      - name: postal_code
+        description: Postal/ZIP code
+        tests:
+          - not_null
+
+      - name: region
+        description: Geographic region (Northeast, South, Midwest, West)
+        tests:
+          - accepted_values:
+              values: ['Northeast', 'South', 'Midwest', 'West', 'Other']

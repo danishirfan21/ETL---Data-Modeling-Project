@@ -1,0 +1,291 @@
+version: 2
+
+sources:
+  - name: postgres_shopsphere
+    description: ShopSphere PostgreSQL OLTP database source
+    database: postgres  # Update with your actual database name
+    schema: public
+
+    # Freshness checks
+    freshness:
+      warn_after: {count: 24, period: hour}
+      error_after: {count: 48, period: hour}
+
+    # Metadata
+    meta:
+      owner: "data-engineering-team"
+      contains_pii: true
+
+    # Source tables
+    tables:
+      - name: customers
+        description: Customer master data with registration and profile information
+        identifier: customers
+        columns:
+          - name: customer_id
+            description: Primary key for customers table
+            tests:
+              - unique
+              - not_null
+          - name: email
+            description: Customer email address (unique)
+            tests:
+              - unique
+              - not_null
+          - name: first_name
+            description: Customer first name
+            tests:
+              - not_null
+          - name: last_name
+            description: Customer last name
+            tests:
+              - not_null
+          - name: customer_segment
+            description: Customer tier (premium, standard, new)
+            tests:
+              - accepted_values:
+                  values: ['premium', 'standard', 'new']
+          - name: is_active
+            description: Whether customer account is active
+          - name: registration_date
+            description: Date customer registered
+          - name: updated_at
+            description: Last update timestamp
+
+        # Freshness check
+        loaded_at_field: updated_at
+        freshness:
+          warn_after: {count: 12, period: hour}
+
+      - name: products
+        description: Product catalog with pricing and categorization
+        identifier: products
+        columns:
+          - name: product_id
+            description: Primary key for products table
+            tests:
+              - unique
+              - not_null
+          - name: product_name
+            description: Product display name
+            tests:
+              - not_null
+          - name: sku
+            description: Stock keeping unit (unique identifier)
+            tests:
+              - unique
+              - not_null
+          - name: category_id
+            description: Foreign key to categories
+            tests:
+              - not_null
+          - name: unit_price
+            description: Current selling price
+            tests:
+              - not_null
+          - name: cost_price
+            description: Cost of goods sold
+          - name: is_active
+            description: Whether product is available for sale
+
+        loaded_at_field: updated_at
+
+      - name: categories
+        description: Product category hierarchy
+        identifier: categories
+        columns:
+          - name: category_id
+            description: Primary key for categories
+            tests:
+              - unique
+              - not_null
+          - name: category_name
+            description: Category name
+            tests:
+              - unique
+              - not_null
+          - name: parent_category_id
+            description: Self-referencing FK for hierarchy
+          - name: category_level
+            description: Level in hierarchy (1 = top level)
+
+      - name: orders
+        description: Order header information
+        identifier: orders
+        columns:
+          - name: order_id
+            description: Primary key for orders
+            tests:
+              - unique
+              - not_null
+          - name: customer_id
+            description: Foreign key to customers
+            tests:
+              - not_null
+              - relationships:
+                  to: source('postgres_shopsphere', 'customers')
+                  field: customer_id
+          - name: order_date
+            description: Date order was placed
+            tests:
+              - not_null
+          - name: order_status
+            description: Current order status
+            tests:
+              - accepted_values:
+                  values: ['pending', 'processing', 'shipped', 'delivered', 'cancelled']
+          - name: total_amount
+            description: Total order value including tax and shipping
+            tests:
+              - not_null
+          - name: shipping_address_id
+            description: Foreign key to shipping addresses
+
+        loaded_at_field: updated_at
+        freshness:
+          warn_after: {count: 6, period: hour}
+          error_after: {count: 12, period: hour}
+
+      - name: order_items
+        description: Line items for each order
+        identifier: order_items
+        columns:
+          - name: order_item_id
+            description: Primary key for order items
+            tests:
+              - unique
+              - not_null
+          - name: order_id
+            description: Foreign key to orders
+            tests:
+              - not_null
+              - relationships:
+                  to: source('postgres_shopsphere', 'orders')
+                  field: order_id
+          - name: product_id
+            description: Foreign key to products
+            tests:
+              - not_null
+              - relationships:
+                  to: source('postgres_shopsphere', 'products')
+                  field: product_id
+          - name: quantity
+            description: Quantity ordered
+            tests:
+              - not_null
+          - name: unit_price
+            description: Price per unit at time of order
+          - name: line_total
+            description: Total for this line item
+
+      - name: payments
+        description: Payment transactions for orders
+        identifier: payments
+        columns:
+          - name: payment_id
+            description: Primary key for payments
+            tests:
+              - unique
+              - not_null
+          - name: order_id
+            description: Foreign key to orders
+            tests:
+              - not_null
+              - relationships:
+                  to: source('postgres_shopsphere', 'orders')
+                  field: order_id
+          - name: payment_method
+            description: Method of payment
+            tests:
+              - accepted_values:
+                  values: ['credit_card', 'debit_card', 'paypal', 'bank_transfer', 'gift_card']
+          - name: payment_status
+            description: Payment processing status
+            tests:
+              - accepted_values:
+                  values: ['pending', 'completed', 'failed', 'refunded']
+          - name: amount
+            description: Payment amount
+            tests:
+              - not_null
+
+      - name: reviews
+        description: Customer product reviews
+        identifier: reviews
+        columns:
+          - name: review_id
+            description: Primary key for reviews
+            tests:
+              - unique
+              - not_null
+          - name: product_id
+            description: Foreign key to products
+            tests:
+              - not_null
+          - name: customer_id
+            description: Foreign key to customers
+            tests:
+              - not_null
+          - name: rating
+            description: Product rating (1-5)
+            tests:
+              - not_null
+              - accepted_values:
+                  values: [1, 2, 3, 4, 5]
+          - name: review_date
+            description: Date review was submitted
+
+      - name: shipping_addresses
+        description: Customer shipping addresses
+        identifier: shipping_addresses
+        columns:
+          - name: address_id
+            description: Primary key for addresses
+            tests:
+              - unique
+              - not_null
+          - name: customer_id
+            description: Foreign key to customers
+            tests:
+              - not_null
+          - name: city
+            description: City name
+            tests:
+              - not_null
+          - name: state
+            description: State or province
+            tests:
+              - not_null
+          - name: postal_code
+            description: Postal/ZIP code
+            tests:
+              - not_null
+          - name: country
+            description: Country name
+
+      - name: inventory_transactions
+        description: Inventory movements and adjustments
+        identifier: inventory_transactions
+        columns:
+          - name: transaction_id
+            description: Primary key for inventory transactions
+            tests:
+              - unique
+              - not_null
+          - name: product_id
+            description: Foreign key to products
+            tests:
+              - not_null
+          - name: transaction_type
+            description: Type of inventory movement
+            tests:
+              - accepted_values:
+                  values: ['purchase', 'sale', 'adjustment', 'return']
+          - name: quantity
+            description: Quantity change (positive or negative)
+            tests:
+              - not_null
+          - name: transaction_date
+            description: Date of transaction
+            tests:
+              - not_null

@@ -1,0 +1,70 @@
+# ShopSphere dbt Profile Configuration
+# Copy this file to ~/.dbt/profiles.yml and update with your credentials
+
+shopsphere:
+  target: dev
+  outputs:
+    # Development environment - local PostgreSQL and BigQuery
+    dev:
+      type: bigquery
+      method: service-account
+      project: your-gcp-project-id
+      dataset: shopsphere_dev
+      threads: 4
+      timeout_seconds: 300
+      location: US
+      priority: interactive
+      keyfile: /path/to/service-account-key.json
+
+    # Production environment - BigQuery
+    prod:
+      type: bigquery
+      method: service-account
+      project: your-gcp-project-id
+      dataset: shopsphere_prod
+      threads: 8
+      timeout_seconds: 600
+      location: US
+      priority: batch
+      keyfile: /path/to/service-account-key.json
+
+      # BigQuery specific optimizations
+      maximum_bytes_billed: 1000000000  # 1GB limit for dev safety
+
+    # Local PostgreSQL for testing (source database)
+    postgres_local:
+      type: postgres
+      host: localhost
+      port: 5432
+      user: postgres
+      password: your_password
+      dbname: shopsphere
+      schema: public
+      threads: 4
+      keepalives_idle: 0
+      connect_timeout: 10
+      search_path: public
+
+# Configuration Notes:
+#
+# 1. BigQuery Setup:
+#    - Create a GCP project
+#    - Enable BigQuery API
+#    - Create a service account with BigQuery Admin role
+#    - Download the JSON key file
+#    - Update the 'keyfile' path above
+#
+# 2. PostgreSQL Setup:
+#    - Install PostgreSQL locally or use cloud instance
+#    - Create database: CREATE DATABASE shopsphere;
+#    - Run schema creation scripts from postgres_schema/
+#    - Update connection details above
+#
+# 3. Security:
+#    - NEVER commit profiles.yml with actual credentials
+#    - Use environment variables for sensitive data:
+#      password: "{{ env_var('DBT_POSTGRES_PASSWORD') }}"
+#      keyfile: "{{ env_var('DBT_BIGQUERY_KEYFILE_PATH') }}"
+#
+# 4. Testing connection:
+#    dbt debug --profiles-dir ~/.dbt

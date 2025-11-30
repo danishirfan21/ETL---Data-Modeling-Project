@@ -1,0 +1,147 @@
+version: 2
+
+models:
+  - name: fact_sales
+    description: |
+      Sales fact table at order_item grain.
+      Contains all transactional sales data with references to customer, product, date, and location dimensions.
+
+      **Grain**: One row per order line item (order_item_id)
+      **Fact Type**: Transaction
+      **Update Frequency**: Daily incremental load
+      **Partitioning**: By order_date (daily granularity)
+      **Clustering**: customer_key, product_key, order_status
+
+    meta:
+      owner: "data-engineering-team"
+      priority: "high"
+      contains_pii: false
+
+    columns:
+      # Keys
+      - name: sales_key
+        description: Surrogate key for the sales fact table
+        tests:
+          - unique
+          - not_null
+
+      - name: order_item_id
+        description: Natural key from source system (order_items table)
+        tests:
+          - unique
+          - not_null
+
+      - name: customer_key
+        description: Foreign key to dim_customer
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_customer')
+              field: customer_key
+
+      - name: product_key
+        description: Foreign key to dim_product
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_product')
+              field: product_key
+
+      - name: order_date_key
+        description: Foreign key to dim_date (order date)
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_date')
+              field: date_key
+
+      - name: location_key
+        description: Foreign key to dim_location (shipping address)
+        tests:
+          - relationships:
+              to: ref('dim_location')
+              field: location_key
+
+      # Degenerate Dimensions
+      - name: order_id
+        description: Order header identifier (degenerate dimension)
+        tests:
+          - not_null
+
+      - name: order_status
+        description: Current order status
+        tests:
+          - accepted_values:
+              values: ['pending', 'processing', 'shipped', 'delivered', 'cancelled']
+
+      - name: order_source
+        description: Channel where order was placed
+        tests:
+          - accepted_values:
+              values: ['web', 'mobile_app', 'phone', 'in_store']
+
+      # Measures
+      - name: quantity
+        description: Number of units ordered
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: ">= 0"
+
+      - name: unit_price
+        description: Price per unit at time of order
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: ">= 0"
+
+      - name: line_total
+        description: Total for this line item before tax and shipping
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: ">= 0"
+
+      - name: net_revenue
+        description: Line total minus discounts
+        tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              expression: ">= 0"
+
+      - name: profit_amount
+        description: Net revenue minus cost of goods sold
+        tests:
+          - not_null
+
+      - name: profit_margin_pct
+        description: Profit as percentage of revenue
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "between -1 and 1"
+
+      # Flags
+      - name: is_cancelled
+        description: Whether this order was cancelled
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+
+      - name: is_delivered
+        description: Whether this order was delivered
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+
+    tests:
+      # Relationship test: cancelled orders should have no revenue
+      - dbt_utils.expression_is_true:
+          expression: "CASE WHEN is_cancelled = TRUE THEN net_revenue = 0 ELSE TRUE END"
+          name: cancelled_orders_have_zero_revenue
+
+      # Test: quantity * unit_price should approximate line_total
+      - dbt_utils.expression_is_true:
+          expression: "ABS((quantity * unit_price) - line_total) < 0.01"
+          name: quantity_price_equals_line_total
